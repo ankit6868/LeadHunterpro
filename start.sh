@@ -1,33 +1,24 @@
 #!/bin/bash
-# Install backend deps
-echo "📦 Installing backend dependencies..."
-cd backend
-pip install -r requirements.txt -q
+set -e
 
-# Install frontend deps
-echo "📦 Installing frontend dependencies..."
-cd ../frontend
-npm install --silent
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Install backend Python deps
+echo "Installing backend dependencies..."
+pip install -r "$ROOT_DIR/backend/requirements.txt" -q
+
+# Install frontend Node deps
+echo "Installing frontend dependencies..."
+npm install --silent --prefix "$ROOT_DIR/frontend"
 
 # Start backend in background
-echo "🚀 Starting backend on port 8000..."
-cd ../backend
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload &
+echo "Starting backend on port 8000..."
+cd "$ROOT_DIR/backend" && uvicorn main:app --host 0.0.0.0 --port 8000 &
 BACKEND_PID=$!
 
-# Wait for backend
-sleep 3
+# Wait for backend to be ready
+sleep 4
 
-# Start frontend
-echo "🚀 Starting frontend on port 3000..."
-cd ../frontend
-npm run dev &
-FRONTEND_PID=$!
-
-echo "✅ LeadHunter Pro running!"
-echo "   Frontend: http://localhost:3000"
-echo "   Backend:  http://localhost:8000"
-echo "   API Docs: http://localhost:8000/docs"
-
-# Keep both alive
-wait $BACKEND_PID $FRONTEND_PID
+# Start frontend on port 5000 (required for Replit webview)
+echo "Starting frontend on port 5000..."
+cd "$ROOT_DIR/frontend" && npm run dev
