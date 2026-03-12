@@ -55,7 +55,7 @@ Return as JSON:
             goal=goal,
             browser_profile="stealth",
         )
-        raw = result.result_json or {}
+        raw = result.result or {}
         items = raw.get("results", [])
         if push_event:
             push_event("agent_result", f"LinkedIn: found {len(items)} hiring signals", {"source": "linkedin", "count": len(items)})

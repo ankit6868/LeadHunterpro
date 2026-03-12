@@ -78,7 +78,7 @@ export default function App() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown error'
       setRunStatus('failed')
-      setError(`Failed to start: ${msg}. Is the backend running on port 8000?`)
+      setError(`Failed to start: ${msg}. Try refreshing the page.`)
     }
   }, [industry, companySize, geography, targetTitles, signals, productName, valueProp, caseStudy])
 
@@ -86,24 +86,6 @@ export default function App() {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--text)' }}>
-      <style>{`
-        :root {
-          --bg: #070c18;
-          --surface: #0d1424;
-          --surface-2: #131c2e;
-          --border: rgba(255,255,255,0.07);
-          --border-2: rgba(255,255,255,0.12);
-          --text: #e2e8f0;
-          --text-muted: #64748b;
-          --accent: #6366f1;
-          --accent-2: #8b5cf6;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-        button { cursor: pointer; font-family: inherit; }
-        input, select, textarea { font-family: inherit; outline: none; }
-        select option { background: #0d1424; }
-      `}</style>
 
       {/* Header */}
       <header style={{
@@ -235,7 +217,6 @@ export default function App() {
             }
           </button>
 
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>
 
         {/* ── RIGHT COLUMN: Results ── */}

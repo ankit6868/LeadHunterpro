@@ -49,7 +49,7 @@ Return JSON:
             goal=goal,
             browser_profile="stealth",
         )
-        raw = result.result_json or {}
+        raw = result.result or {}
         items = raw.get("results", [])
         if push_event:
             push_event("agent_result", f"Crunchbase: found {len(items)} funding signals", {"source": "crunchbase", "count": len(items)})

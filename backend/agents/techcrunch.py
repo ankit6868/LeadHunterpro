@@ -47,7 +47,7 @@ Return JSON:
             url="https://techcrunch.com/",
             goal=goal,
         )
-        raw = result.result_json or {}
+        raw = result.result or {}
         items = raw.get("results", [])
         if push_event:
             push_event("agent_result", f"TechCrunch: found {len(items)} news signals", {"source": "techcrunch", "count": len(items)})

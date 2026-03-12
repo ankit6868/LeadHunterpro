@@ -1,6 +1,6 @@
 // Canonical API client — all types match backend exactly
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || ''
 
 // Signal types must match backend agents exactly
 export type SignalType = 'hiring' | 'funding' | 'product_launch'
