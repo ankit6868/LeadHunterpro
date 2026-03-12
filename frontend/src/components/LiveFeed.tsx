@@ -114,12 +114,6 @@ export default function LiveFeed({ events, isRunning }: { events: RunEvent[]; is
         })}
       </div>
 
-      <style>{`
-        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
-        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
-        @keyframes fadeUp { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
-        @keyframes spin { to{transform:rotate(360deg)} }
-      `}</style>
     </div>
   )
 }

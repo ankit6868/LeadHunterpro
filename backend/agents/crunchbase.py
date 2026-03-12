@@ -1,4 +1,10 @@
-"""TinyFish agent: scan Crunchbase for recently funded companies."""
+"""
+TinyFish agent: scan TechCrunch Venture section for recently funded companies.
+
+Uses TechCrunch /category/venture/ instead of Crunchbase directly — Crunchbase
+requires login so always returns 0 results. TechCrunch venture news is fully
+public and updated daily with funding announcements.
+"""
 import asyncio
 import os
 
@@ -13,34 +19,32 @@ AGENT_TIMEOUT = 120
 
 async def scan_crunchbase_funding(icp: dict, push_event=None) -> list[dict]:
     if push_event:
-        push_event("agent_start", "Scanning Crunchbase for funding signals...", {"source": "crunchbase"})
+        push_event("agent_start", "Scanning TechCrunch Venture for funding signals...", {"source": "crunchbase"})
 
     if not TINYFISH_AVAILABLE or not os.getenv("TINYFISH_API_KEY"):
         if push_event:
-            push_event("agent_result", "Crunchbase: using demo data (no API key)", {"source": "crunchbase"})
+            push_event("agent_result", "Funding: using demo data (no API key)", {"source": "crunchbase"})
         return _demo_crunchbase_results()
 
     client = AsyncTinyFish()
+    industry = icp.get("industry", "SaaS")
 
     goal = f"""
-Find recently funded {icp.get("industry", "SaaS")} companies on Crunchbase:
+Go to TechCrunch's venture/funding section and find recent funding announcements for {industry} companies.
 
-1. Go to https://www.crunchbase.com/discover/organization.companies
-2. Look for filter options for:
-   - Industry/Category: {icp.get("industry", "SaaS")}
-   - Last funding type: Seed, Series A, or Series B
-3. Extract the first 12 companies shown
+Steps:
+1. Navigate to https://techcrunch.com/category/venture/
+2. Look through the article list for funding announcements (headlines with "raises", "funding", "Series A/B/C", "seed round", etc.)
+3. Collect the first 10 relevant articles
 
-For each company extract:
-- company_name: exact name
-- funding_amount: e.g. "$5M" — if not shown, use "undisclosed"
+For each funding article extract:
+- company_name: the startup that raised money
+- funding_amount: e.g. "$12M" — from the headline or summary
 - funding_round: Seed, Series A, Series B, etc.
-- funding_date: when announced — approximate is fine
-- company_description: one-line description
+- funding_date: when it was published (e.g. "2 days ago", "March 10")
+- company_description: one sentence about what the company does
 
-Close any paywall modals or sign-in prompts.
-Do NOT attempt to log in.
-Return only companies that appear to be B2B tech companies.
+Skip articles that are not about specific startup fundraises (e.g. skip market analysis, VC firm news, roundups).
 
 Return JSON:
 {{"results": [{{"company_name": "string", "funding_amount": "string", "funding_round": "string", "funding_date": "string", "company_description": "string"}}]}}
@@ -49,34 +53,33 @@ Return JSON:
     try:
         result = await asyncio.wait_for(
             client.agent.run(
-                url="https://www.crunchbase.com/discover/organization.companies",
+                url="https://techcrunch.com/category/venture/",
                 goal=goal,
-                browser_profile=BrowserProfile.STEALTH,
             ),
             timeout=AGENT_TIMEOUT,
         )
         raw = result.result or {}
         items = raw.get("results", [])
         if push_event:
-            push_event("agent_result", f"Crunchbase: found {len(items)} funding signals", {"source": "crunchbase", "count": len(items)})
+            push_event("agent_result", f"Funding: found {len(items)} funding signals", {"source": "crunchbase", "count": len(items)})
         return [
             {
                 "company_name": item.get("company_name", ""),
                 "signal_type": "funding",
-                "signal_text": f"Raised {item.get('funding_amount', 'funding')} {item.get('funding_round', '')} ({item.get('funding_date', 'recently')}). {item.get('company_description', '')}",
+                "signal_text": f"Raised {item.get('funding_amount', 'funding')} {item.get('funding_round', '')} ({item.get('funding_date', 'recently')}). {item.get('company_description', '')}".strip(),
                 "source": "crunchbase",
-                "source_url": "",
+                "source_url": "https://techcrunch.com/category/venture/",
                 "domain": "",
             }
             for item in items if item.get("company_name")
         ]
     except asyncio.TimeoutError:
         if push_event:
-            push_event("agent_error", "Crunchbase scan timed out — using demo data", {"source": "crunchbase"})
+            push_event("agent_error", "Funding scan timed out — using demo data", {"source": "crunchbase"})
         return _demo_crunchbase_results()
     except Exception as e:
         if push_event:
-            push_event("agent_error", f"Crunchbase scan error: {str(e)[:80]}", {"source": "crunchbase"})
+            push_event("agent_error", f"Funding scan error: {str(e)[:80]}", {"source": "crunchbase"})
         return _demo_crunchbase_results()
 
 

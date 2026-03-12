@@ -127,7 +127,6 @@ function EmailPanel({ lead, onClose }: { lead: Lead; onClose: () => void }) {
         </div>
       </div>
 
-      <style>{`@keyframes slideInRight { from{transform:translateX(24px);opacity:0} to{transform:translateX(0);opacity:1} }`}</style>
     </div>
   )
 }

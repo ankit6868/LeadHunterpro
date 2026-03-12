@@ -20,10 +20,10 @@ OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 
 # Best free models, in priority order
 FREE_MODELS = [
-    "deepseek/deepseek-chat-v3-0324:free",      # Best for structured JSON
-    "meta-llama/llama-4-maverick:free",           # Strong general model
-    "mistralai/mistral-small-3.1-24b-instruct:free",  # Reliable fallback
-    "openrouter/optimus-alpha",                   # OpenRouter's free auto-router
+    "deepseek/deepseek-chat-v3-0324:free",
+    "meta-llama/llama-4-maverick:free",
+    "mistralai/mistral-small-3.1-24b-instruct:free",
+    "openrouter/optimus-alpha",
 ]
 
 SYSTEM_PROMPT = """You write cold outreach emails for B2B sales teams.
@@ -39,19 +39,25 @@ Rules:
 - Return ONLY valid JSON — no markdown, no preamble, no explanation
 - JSON format: {"subject": "string", "body": "string"}"""
 
+# Module-level client — created once, reused for all email drafts in a run
+_client: "AsyncOpenAI | None" = None
 
-def _get_client():
+
+def _get_client() -> "AsyncOpenAI | None":
+    global _client
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key or not OPENAI_SDK_AVAILABLE:
         return None
-    return AsyncOpenAI(
-        base_url=OPENROUTER_BASE,
-        api_key=api_key,
-        default_headers={
-            "HTTP-Referer": "https://leadhunter.pro",
-            "X-Title": "LeadHunter Pro",
-        },
-    )
+    if _client is None:
+        _client = AsyncOpenAI(
+            base_url=OPENROUTER_BASE,
+            api_key=api_key,
+            default_headers={
+                "HTTP-Referer": "https://leadhunter.pro",
+                "X-Title": "LeadHunter Pro",
+            },
+        )
+    return _client
 
 
 async def draft_email(lead: dict, product_ctx: dict) -> dict:
@@ -67,7 +73,6 @@ Our Product: {product_ctx.get("name", "our platform")}
 Our Value Prop: {product_ctx.get("value_prop", "we help sales teams close more deals faster")}
 Customer Proof: {product_ctx.get("case_study", "customers see 40% improvement in qualified pipeline")}"""
 
-    # Try models in order until one works
     for model in FREE_MODELS:
         try:
             response = await client.chat.completions.create(
@@ -93,13 +98,10 @@ Customer Proof: {product_ctx.get("case_study", "customers see 40% improvement in
                 return result
 
         except json.JSONDecodeError:
-            # Model didn't return clean JSON — try next
             continue
         except Exception:
-            # Rate limit or model unavailable — try next
             continue
 
-    # All models failed — use demo email
     return _demo_email(lead)
 
 
@@ -110,13 +112,13 @@ def _demo_email(lead: dict) -> dict:
 
     if signal == "funding":
         return {
-            "subject": f"Congrats on the raise",
+            "subject": "Congrats on the raise",
             "body": (
                 f"Saw {company} just closed a new round — congrats.\n\n"
-                f"Post-raise, pipeline generation usually can't keep up with new AE headcount. "
-                f"We help Series A/B teams fix that — Prism Revenue doubled qualified pipeline in 60 days "
-                f"using our live-signal approach.\n\n"
-                f"Worth a 15-min call this week?"
+                "Post-raise, pipeline generation usually can't keep up with new AE headcount. "
+                "We help Series A/B teams fix that — Prism Revenue doubled qualified pipeline in 60 days "
+                "using our live-signal approach.\n\n"
+                "Worth a 15-min call this week?"
             ),
         }
     elif signal == "hiring":
@@ -124,10 +126,10 @@ def _demo_email(lead: dict) -> dict:
             "subject": f"Re: {company}'s sales hiring push",
             "body": (
                 f"Noticed {company} is actively building out the sales team.\n\n"
-                f"When you're scaling AEs, the biggest risk is pipeline not keeping up — "
-                f"reps end up self-sourcing which kills quota attainment. "
-                f"Stackform 3x'd outbound pipeline in their first quarter with us.\n\n"
-                f"Open to a quick chat?"
+                "When you're scaling AEs, the biggest risk is pipeline not keeping up — "
+                "reps end up self-sourcing which kills quota attainment. "
+                "Stackform 3x'd outbound pipeline in their first quarter with us.\n\n"
+                "Open to a quick chat?"
             ),
         }
     else:
@@ -135,9 +137,9 @@ def _demo_email(lead: dict) -> dict:
             "subject": f"After the {company} launch",
             "body": (
                 f"Saw the news about {company}'s launch — great timing for the enterprise market.\n\n"
-                f"New launches usually mean aggressive sales targets. "
-                f"The teams that hit those targets fastest find buyers already in-market. "
-                f"We surface those buyers in real time.\n\n"
-                f"Worth 15 minutes?"
+                "New launches usually mean aggressive sales targets. "
+                "The teams that hit those targets fastest find buyers already in-market. "
+                "We surface those buyers in real time.\n\n"
+                "Worth 15 minutes?"
             ),
         }

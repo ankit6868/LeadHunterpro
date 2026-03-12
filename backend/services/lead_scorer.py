@@ -31,12 +31,12 @@ def _calculate_score(lead: dict) -> int:
     signal_type = lead.get("signal_type", "")
     score += SIGNAL_WEIGHTS.get(signal_type, 15)
 
-    # Multi-signal bonus
+    # Multi-signal bonus (check highest threshold first)
     signal_count = lead.get("signal_count", 1)
-    if signal_count >= 2:
-        score += 20
-    elif signal_count >= 3:
+    if signal_count >= 3:
         score += 30
+    elif signal_count >= 2:
+        score += 20
 
     # Recency bonus
     signal_text = (lead.get("signal_text", "") + " " + lead.get("posted_date", "")).lower()
