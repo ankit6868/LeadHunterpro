@@ -1,12 +1,14 @@
 """TinyFish agent: scan LinkedIn for companies hiring in Sales/GTM roles."""
+import asyncio
 import os
-from typing import Optional
 
 try:
-    from tinyfish import AsyncTinyFish
+    from tinyfish import AsyncTinyFish, BrowserProfile
     TINYFISH_AVAILABLE = True
 except ImportError:
     TINYFISH_AVAILABLE = False
+
+AGENT_TIMEOUT = 120
 
 
 async def scan_linkedin_jobs(icp: dict, push_event=None) -> list[dict]:
@@ -50,10 +52,13 @@ Return as JSON:
 """
 
     try:
-        result = await client.agent.run(
-            url="https://www.linkedin.com/jobs/search/",
-            goal=goal,
-            browser_profile="stealth",
+        result = await asyncio.wait_for(
+            client.agent.run(
+                url="https://www.linkedin.com/jobs/search/",
+                goal=goal,
+                browser_profile=BrowserProfile.STEALTH,
+            ),
+            timeout=AGENT_TIMEOUT,
         )
         raw = result.result or {}
         items = raw.get("results", [])
@@ -70,6 +75,10 @@ Return as JSON:
             }
             for item in items if item.get("company_name")
         ]
+    except asyncio.TimeoutError:
+        if push_event:
+            push_event("agent_error", "LinkedIn scan timed out — using demo data", {"source": "linkedin"})
+        return _demo_linkedin_results()
     except Exception as e:
         if push_event:
             push_event("agent_error", f"LinkedIn scan error: {str(e)[:80]}", {"source": "linkedin"})

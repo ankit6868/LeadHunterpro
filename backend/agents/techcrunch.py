@@ -1,11 +1,14 @@
 """TinyFish agent: scan TechCrunch for product launches and company news."""
+import asyncio
 import os
 
 try:
-    from tinyfish import AsyncTinyFish
+    from tinyfish import AsyncTinyFish, BrowserProfile
     TINYFISH_AVAILABLE = True
 except ImportError:
     TINYFISH_AVAILABLE = False
+
+AGENT_TIMEOUT = 120
 
 
 async def scan_techcrunch_news(icp: dict, push_event=None) -> list[dict]:
@@ -43,9 +46,12 @@ Return JSON:
 """
 
     try:
-        result = await client.agent.run(
-            url="https://techcrunch.com/",
-            goal=goal,
+        result = await asyncio.wait_for(
+            client.agent.run(
+                url="https://techcrunch.com/",
+                goal=goal,
+            ),
+            timeout=AGENT_TIMEOUT,
         )
         raw = result.result or {}
         items = raw.get("results", [])
@@ -62,6 +68,10 @@ Return JSON:
             }
             for item in items if item.get("company_name")
         ]
+    except asyncio.TimeoutError:
+        if push_event:
+            push_event("agent_error", "TechCrunch scan timed out — using demo data", {"source": "techcrunch"})
+        return _demo_techcrunch_results()
     except Exception as e:
         if push_event:
             push_event("agent_error", f"TechCrunch scan error: {str(e)[:80]}", {"source": "techcrunch"})
