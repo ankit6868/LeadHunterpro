@@ -1,11 +1,10 @@
 """
 Draft personalized cold emails using OpenRouter (FREE).
-Primary model:  deepseek/deepseek-chat-v3-0324:free   ← best instruction following
-Fallback model: meta-llama/llama-4-maverick:free       ← strong backup
+Primary model:  deepseek/deepseek-chat-v3-0324:free
+Fallback model: meta-llama/llama-4-maverick:free
 Last-resort:    mistralai/mistral-small-3.1-24b-instruct:free
 
-All models are 100% free via OpenRouter — no credit card needed.
-Get your key at: https://openrouter.ai/keys
+All models are 100% free via OpenRouter.
 """
 import json
 import os
@@ -18,7 +17,6 @@ except ImportError:
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 
-# Best free models, in priority order
 FREE_MODELS = [
     "deepseek/deepseek-chat-v3-0324:free",
     "meta-llama/llama-4-maverick:free",
@@ -39,7 +37,6 @@ Rules:
 - Return ONLY valid JSON — no markdown, no preamble, no explanation
 - JSON format: {"subject": "string", "body": "string"}"""
 
-# Module-level client — created once, reused for all email drafts in a run
 _client: "AsyncOpenAI | None" = None
 
 
@@ -65,10 +62,19 @@ async def draft_email(lead: dict, product_ctx: dict) -> dict:
     if not client:
         return _demo_email(lead)
 
+    # Build enriched context if available
+    enrichment = lead.get("enrichment", {})
+    company_context = ""
+    if enrichment:
+        if enrichment.get("company_description"):
+            company_context += f"\nCompany Context: {enrichment['company_description']}"
+        if enrichment.get("target_market"):
+            company_context += f"\nTheir Market: {enrichment['target_market']}"
+
     user_msg = f"""Company: {lead.get("company_name", "this company")}
 Buying Signal: {lead.get("signal_type", "interest")} — {lead.get("signal_text", "")}
 Decision Maker Title: {lead.get("target_title", "VP Sales")}
-
+{company_context}
 Our Product: {product_ctx.get("name", "our platform")}
 Our Value Prop: {product_ctx.get("value_prop", "we help sales teams close more deals faster")}
 Customer Proof: {product_ctx.get("case_study", "customers see 40% improvement in qualified pipeline")}"""
@@ -106,7 +112,6 @@ Customer Proof: {product_ctx.get("case_study", "customers see 40% improvement in
 
 
 def _demo_email(lead: dict) -> dict:
-    """Fallback email when no API key is set or all models fail."""
     company = lead.get("company_name", "your company")
     signal = lead.get("signal_type", "hiring")
 
@@ -130,6 +135,17 @@ def _demo_email(lead: dict) -> dict:
                 "reps end up self-sourcing which kills quota attainment. "
                 "Stackform 3x'd outbound pipeline in their first quarter with us.\n\n"
                 "Open to a quick chat?"
+            ),
+        }
+    elif signal == "expansion":
+        return {
+            "subject": f"{company}'s expansion timing",
+            "body": (
+                f"Noticed {company} is expanding — exciting time.\n\n"
+                "New markets usually mean aggressive revenue targets. "
+                "The teams that hit those targets fastest find buyers already in-market. "
+                "We surface those buyers in real time — Relay Commerce hit 120% of quota in Q1.\n\n"
+                "Worth 15 minutes?"
             ),
         }
     else:

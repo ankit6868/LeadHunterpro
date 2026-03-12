@@ -1,14 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { Mail, Download, Copy, Check, TrendingUp, Briefcase, Newspaper, ChevronDown, ChevronUp } from 'lucide-react'
+import { Mail, Download, Copy, Check, TrendingUp, Briefcase, Newspaper, Globe, Package, ChevronDown, ChevronUp } from 'lucide-react'
 import { exportCSV, type Lead } from '@/lib/api'
 
-const SIGNAL_CONFIG = {
+const SIGNAL_CONFIG: Record<string, { label: string; color: string; bg: string; Icon: typeof Briefcase }> = {
   hiring:         { label: 'Hiring',        color: '#0ea5e9', bg: 'rgba(14,165,233,0.1)',  Icon: Briefcase  },
   funding:        { label: 'Funding',       color: '#f97316', bg: 'rgba(249,115,22,0.1)', Icon: TrendingUp },
   product_launch: { label: 'Product Launch',color: '#22c55e', bg: 'rgba(34,197,94,0.1)',  Icon: Newspaper  },
-} as const
+  expansion:      { label: 'Expansion',     color: '#a855f7', bg: 'rgba(168,85,247,0.1)', Icon: Globe      },
+  new_product:    { label: 'New Product',   color: '#ec4899', bg: 'rgba(236,72,153,0.1)', Icon: Package    },
+}
 
 function ScoreBadge({ score }: { score: number }) {
   const color = score >= 75 ? '#10b981' : score >= 55 ? '#f59e0b' : '#64748b'

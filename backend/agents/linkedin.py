@@ -1,33 +1,28 @@
 """TinyFish agent: scan LinkedIn for companies hiring in Sales/GTM roles."""
-import asyncio
 import os
+from agents.tinyfish_client import run_tinyfish_agent
 
-try:
-    from tinyfish import AsyncTinyFish, BrowserProfile
-    TINYFISH_AVAILABLE = True
-except ImportError:
-    TINYFISH_AVAILABLE = False
-
-AGENT_TIMEOUT = 120
+AGENT_TIMEOUT = 150
 
 
 async def scan_linkedin_jobs(icp: dict, push_event=None) -> list[dict]:
     if push_event:
         push_event("agent_start", "Scanning LinkedIn for hiring signals...", {"source": "linkedin"})
 
-    if not TINYFISH_AVAILABLE or not os.getenv("TINYFISH_API_KEY"):
+    if not os.getenv("TINYFISH_API_KEY"):
         if push_event:
             push_event("agent_result", "LinkedIn: using demo data (no API key)", {"source": "linkedin"})
         return _demo_linkedin_results()
 
-    client = AsyncTinyFish()
     titles = ", ".join(icp.get("target_titles", ["VP Sales", "Head of Sales"]))
+    industry = icp.get("industry", "SaaS")
+    geography = icp.get("geography", "United States")
 
     goal = f"""
 Search LinkedIn Jobs for the following criteria:
 - Job titles: {titles}
-- Industry: {icp.get("industry", "SaaS")}
-- Location: {icp.get("geography", "United States")}
+- Industry: {industry}
+- Location: {geography}
 - Posted within: last 14 days
 
 Steps:
@@ -51,42 +46,44 @@ Return as JSON:
 {{"results": [{{"company_name": "string", "job_title": "string", "posted_date": "string", "job_url": "string"}}]}}
 """
 
-    try:
-        result = await asyncio.wait_for(
-            client.agent.run(
-                url="https://www.linkedin.com/jobs/search/",
-                goal=goal,
-                browser_profile=BrowserProfile.STEALTH,
-            ),
-            timeout=AGENT_TIMEOUT,
-        )
-        raw = result.result or {}
-        items = raw.get("results", [])
+    raw = await run_tinyfish_agent(
+        url="https://www.linkedin.com/jobs/search/",
+        goal=goal,
+        browser_profile="stealth",
+        timeout=AGENT_TIMEOUT,
+        push_event=push_event,
+        source_label="linkedin",
+    )
+
+    items = raw.get("results", [])
+    if not items and isinstance(raw, dict):
+        for key in raw:
+            if isinstance(raw[key], list) and len(raw[key]) > 0:
+                items = raw[key]
+                break
+
+    if not items:
         if push_event:
-            push_event("agent_result", f"LinkedIn: found {len(items)} hiring signals", {"source": "linkedin", "count": len(items)})
-        return [
-            {
-                "company_name": item.get("company_name", ""),
-                "signal_type": "hiring",
-                "signal_text": f"Hiring {item.get('job_title', 'Sales role')} ({item.get('posted_date', 'recently')})",
-                "source": "linkedin",
-                "source_url": item.get("job_url", ""),
-                "domain": "",
-            }
-            for item in items if item.get("company_name")
-        ]
-    except asyncio.TimeoutError:
-        if push_event:
-            push_event("agent_error", "LinkedIn scan timed out — using demo data", {"source": "linkedin"})
+            push_event("agent_error", "LinkedIn: no results found — using demo data", {"source": "linkedin"})
         return _demo_linkedin_results()
-    except Exception as e:
-        if push_event:
-            push_event("agent_error", f"LinkedIn scan error: {str(e)[:80]}", {"source": "linkedin"})
-        return _demo_linkedin_results()
+
+    if push_event:
+        push_event("agent_result", f"LinkedIn: found {len(items)} hiring signals", {"source": "linkedin", "count": len(items)})
+
+    return [
+        {
+            "company_name": item.get("company_name", ""),
+            "signal_type": "hiring",
+            "signal_text": f"Hiring {item.get('job_title', 'Sales role')} ({item.get('posted_date', 'recently')})",
+            "source": "linkedin",
+            "source_url": item.get("job_url", ""),
+            "domain": "",
+        }
+        for item in items if item.get("company_name")
+    ]
 
 
 def _demo_linkedin_results():
-    """Demo data when no API key is set."""
     return [
         {"company_name": "Vesper Analytics", "signal_type": "hiring", "signal_text": "Hiring VP Sales (8 days ago)", "source": "linkedin", "source_url": "", "domain": "vesperanalytics.com"},
         {"company_name": "Stackform", "signal_type": "hiring", "signal_text": "Hiring Head of Sales (5 days ago)", "source": "linkedin", "source_url": "", "domain": "stackform.io"},

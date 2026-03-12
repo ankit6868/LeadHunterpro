@@ -3,7 +3,7 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || ''
 
 // Signal types must match backend agents exactly
-export type SignalType = 'hiring' | 'funding' | 'product_launch'
+export type SignalType = 'hiring' | 'funding' | 'product_launch' | 'expansion' | 'new_product'
 
 export interface Lead {
   lead_id: string
@@ -16,6 +16,11 @@ export interface Lead {
   signal_count: number
   all_signals: string[]
   email_draft: { subject: string; body: string }
+  enrichment?: {
+    company_description?: string
+    target_market?: string
+    products?: string[]
+  }
 }
 
 export interface RunEvent {
@@ -24,6 +29,7 @@ export interface RunEvent {
   source?: string
   count?: number
   lead_count?: number
+  streaming_url?: string
 }
 
 export interface ICPConfig {
@@ -35,6 +41,25 @@ export interface ICPConfig {
   product_name: string
   value_prop: string
   case_study: string
+  enrich?: boolean
+}
+
+export interface RunSummary {
+  run_id: string
+  status: string
+  created_at: string
+  finished_at: string
+  lead_count: number
+  industry: string
+}
+
+export interface Analytics {
+  total_runs: number
+  completed_runs: number
+  total_leads: number
+  high_score_leads: number
+  avg_score: number
+  signal_distribution: Record<string, number>
 }
 
 export async function startRun(icp: ICPConfig): Promise<{ run_id: string; status: string }> {
@@ -75,4 +100,22 @@ export function streamRun(
 
 export function exportCSV(leads: Lead[], runId: string): void {
   window.open(`${API_BASE}/api/runs/${runId}/export`, '_blank')
+}
+
+export async function getAnalytics(): Promise<Analytics> {
+  const res = await fetch(`${API_BASE}/api/analytics/summary`)
+  if (!res.ok) throw new Error('Failed to fetch analytics')
+  return res.json()
+}
+
+export async function listRuns(): Promise<RunSummary[]> {
+  const res = await fetch(`${API_BASE}/api/runs`)
+  if (!res.ok) throw new Error('Failed to fetch runs')
+  return res.json()
+}
+
+export async function checkHealth(): Promise<{ status: string; tinyfish_key: boolean; openrouter_key: boolean }> {
+  const res = await fetch(`${API_BASE}/api/health`)
+  if (!res.ok) throw new Error('Health check failed')
+  return res.json()
 }

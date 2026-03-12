@@ -18,6 +18,9 @@ const SOURCE_DOTS: Record<string, string> = {
   linkedin: '#0ea5e9',
   crunchbase: '#f97316',
   techcrunch: '#22c55e',
+  google_news: '#a855f7',
+  producthunt: '#ec4899',
+  enrichment: '#14b8a6',
   claude: '#8b5cf6',
   system: '#64748b',
 }
@@ -94,8 +97,8 @@ export default function LiveFeed({ events, isRunning }: { events: RunEvent[]; is
       </div>
 
       {/* Source status bar */}
-      <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 16 }}>
-        {(['linkedin', 'crunchbase', 'techcrunch'] as const).map(src => {
+      <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        {(['linkedin', 'crunchbase', 'techcrunch', 'google_news', 'producthunt', 'enrichment'] as const).map(src => {
           const active = events.some(e => e.source === src)
           const done   = events.some(e => e.source === src && e.type === 'agent_result')
           const errored = events.some(e => e.source === src && e.type === 'agent_error')

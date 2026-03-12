@@ -5,6 +5,8 @@ SIGNAL_WEIGHTS = {
     "funding": 35,
     "hiring": 30,
     "product_launch": 25,
+    "expansion": 28,
+    "new_product": 22,
 }
 
 RECENCY_KEYWORDS = {
@@ -33,7 +35,9 @@ def _calculate_score(lead: dict) -> int:
 
     # Multi-signal bonus (check highest threshold first)
     signal_count = lead.get("signal_count", 1)
-    if signal_count >= 3:
+    if signal_count >= 4:
+        score += 35
+    elif signal_count >= 3:
         score += 30
     elif signal_count >= 2:
         score += 20
@@ -48,7 +52,9 @@ def _calculate_score(lead: dict) -> int:
     # Funding amount bonus
     if lead.get("signal_type") == "funding":
         text = lead.get("signal_text", "").lower()
-        if "series b" in text or "series c" in text:
+        if "series c" in text or "series d" in text:
+            score += 12
+        elif "series b" in text:
             score += 10
         elif "series a" in text:
             score += 8
@@ -58,5 +64,12 @@ def _calculate_score(lead: dict) -> int:
     # Has domain (verified) bonus
     if lead.get("domain"):
         score += 5
+
+    # Enrichment bonus (company data verified)
+    if lead.get("enrichment"):
+        score += 5
+        enrichment = lead["enrichment"]
+        if enrichment.get("company_description"):
+            score += 3
 
     return score

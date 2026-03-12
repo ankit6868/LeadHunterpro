@@ -1,29 +1,35 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import { Search, Zap, RefreshCw, Target, Activity } from 'lucide-react'
-import { startRun, getRun, streamRun, type Lead, type RunEvent, type ICPConfig } from '@/lib/api'
+import { Search, Zap, RefreshCw, Target, Activity, Globe, Package } from 'lucide-react'
+import { startRun, getRun, streamRun, type Lead, type RunEvent, type ICPConfig, type SignalType } from '@/lib/api'
 import LeadTable from '@/components/LeadTable'
 import LiveFeed from '@/components/LiveFeed'
 
 type RunStatus = 'idle' | 'running' | 'completed' | 'failed'
 
-const INDUSTRIES = ['SaaS', 'FinTech', 'HealthTech', 'EdTech', 'E-commerce', 'Enterprise Software', 'AI/ML', 'DevTools', 'HR Tech', 'Marketing Tech']
+const INDUSTRIES = ['SaaS', 'FinTech', 'HealthTech', 'EdTech', 'E-commerce', 'Enterprise Software', 'AI/ML', 'DevTools', 'HR Tech', 'Marketing Tech', 'Cybersecurity', 'PropTech']
 const SIZES = ['1-50', '50-200', '50-500', '200-1000', '500-5000', '1000+']
-const GEOS = ['United States', 'United Kingdom', 'Europe', 'North America', 'Global', 'APAC']
+const GEOS = ['United States', 'United Kingdom', 'Europe', 'North America', 'Global', 'APAC', 'India', 'LATAM']
+
+const SIGNAL_OPTIONS = [
+  { key: 'hiring' as SignalType, label: 'Hiring', icon: '👥', sub: 'LinkedIn' },
+  { key: 'funding' as SignalType, label: 'Funding', icon: '💰', sub: 'TechCrunch' },
+  { key: 'product_launch' as SignalType, label: 'Launches', icon: '🚀', sub: 'TechCrunch' },
+  { key: 'expansion' as SignalType, label: 'Expansion', icon: '🌐', sub: 'Google News' },
+  { key: 'new_product' as SignalType, label: 'New Products', icon: '📦', sub: 'Product Hunt' },
+] as const
 
 export default function App() {
-  // ICP state
   const [industry, setIndustry] = useState('SaaS')
   const [companySize, setCompanySize] = useState('50-500')
   const [geography, setGeography] = useState('United States')
   const [targetTitles, setTargetTitles] = useState('VP Sales, Head of Sales, Sales Director')
-  const [signals, setSignals] = useState<('hiring' | 'funding' | 'product_launch')[]>(['hiring', 'funding', 'product_launch'])
+  const [signals, setSignals] = useState<SignalType[]>(['hiring', 'funding', 'product_launch'])
   const [productName, setProductName] = useState('')
   const [valueProp, setValueProp] = useState('')
   const [caseStudy, setCaseStudy] = useState('')
 
-  // Run state
   const [runId, setRunId] = useState<string | null>(null)
   const [runStatus, setRunStatus] = useState<RunStatus>('idle')
   const [events, setEvents] = useState<RunEvent[]>([])
@@ -31,7 +37,7 @@ export default function App() {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const toggleSignal = (s: 'hiring' | 'funding' | 'product_launch') => {
+  const toggleSignal = (s: SignalType) => {
     setSignals(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s])
   }
 
@@ -52,17 +58,17 @@ export default function App() {
       product_name: productName,
       value_prop: valueProp,
       case_study: caseStudy,
+      enrich: true,
     }
 
     try {
       const { run_id } = await startRun(icp)
       setRunId(run_id)
 
-      const stop = streamRun(
+      streamRun(
         run_id,
         (event) => setEvents(prev => [...prev, event]),
         async () => {
-          // SSE done — fetch final leads
           try {
             const run = await getRun(run_id)
             setLeads(run.leads || [])
@@ -73,12 +79,10 @@ export default function App() {
           }
         }
       )
-      // Cleanup on unmount (not called in normal flow)
-      return stop
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown error'
       setRunStatus('failed')
-      setError(`Failed to start: ${msg}. Try refreshing the page.`)
+      setError(`Failed to start: ${msg}. Is the backend running on port 8000?`)
     }
   }, [industry, companySize, geography, targetTitles, signals, productName, valueProp, caseStudy])
 
@@ -109,19 +113,19 @@ export default function App() {
           <span style={{
             fontSize: 10, fontWeight: 700, letterSpacing: '0.08em',
             padding: '2px 8px', borderRadius: 20,
-            background: 'rgba(99,102,241,0.15)', color: '#818cf8',
-            border: '1px solid rgba(99,102,241,0.3)',
-          }}>BETA</span>
+            background: 'rgba(16,185,129,0.15)', color: '#10b981',
+            border: '1px solid rgba(16,185,129,0.3)',
+          }}>v2.0</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
           <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-          Powered by TinyFish Web Agents + OpenRouter (free)
+          5 Agents | TinyFish + OpenRouter
         </div>
       </header>
 
-      <main style={{ maxWidth: 1280, margin: '0 auto', padding: '32px 24px', display: 'grid', gridTemplateColumns: '360px 1fr', gap: 24, alignItems: 'start' }}>
+      <main style={{ maxWidth: 1360, margin: '0 auto', padding: '32px 24px', display: 'grid', gridTemplateColumns: '380px 1fr', gap: 24, alignItems: 'start' }}>
 
-        {/* ── LEFT COLUMN: Config ── */}
+        {/* LEFT COLUMN: Config */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <h1 style={{ fontSize: 22, fontWeight: 800, color: '#f1f5f9', lineHeight: 1.3 }}>
@@ -131,7 +135,7 @@ export default function App() {
               </span>
             </h1>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-              Live hiring, funding &amp; launch signals — scanned now
+              5 AI agents scan the live web for buying signals
             </p>
           </div>
 
@@ -153,11 +157,7 @@ export default function App() {
             <div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Buying Signals</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {([
-                  { key: 'hiring', label: '👥 Hiring', sub: 'LinkedIn' },
-                  { key: 'funding', label: '💰 Funding', sub: 'Crunchbase' },
-                  { key: 'product_launch', label: '🚀 Launches', sub: 'TechCrunch' },
-                ] as const).map(s => (
+                {SIGNAL_OPTIONS.map(s => (
                   <button key={s.key} onClick={() => toggleSignal(s.key)} style={{
                     padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
                     border: '1px solid',
@@ -167,7 +167,7 @@ export default function App() {
                     display: 'flex', alignItems: 'center', gap: 6,
                     transition: 'all 0.15s',
                   }}>
-                    {s.label}
+                    {s.icon} {s.label}
                     <span style={{ fontSize: 10, opacity: 0.6 }}>{s.sub}</span>
                   </button>
                 ))}
@@ -195,14 +195,12 @@ export default function App() {
             </Field>
           </Card>
 
-          {/* Error */}
           {error && (
             <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#fca5a5' }}>
               {error}
             </div>
           )}
 
-          {/* Run Button */}
           <button onClick={handleRun} disabled={isRunning || signals.length === 0} style={{
             width: '100%', padding: '14px', borderRadius: 12, border: 'none',
             background: isRunning ? 'var(--surface-2)' : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
@@ -219,15 +217,13 @@ export default function App() {
 
         </div>
 
-        {/* ── RIGHT COLUMN: Results ── */}
+        {/* RIGHT COLUMN: Results */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
-          {/* Live Feed (show during run or if events exist) */}
           {(isRunning || events.length > 0) && (
             <LiveFeed events={events} isRunning={isRunning} />
           )}
 
-          {/* Lead Table */}
           {leads.length > 0 && runId && (
             <LeadTable
               leads={leads}
@@ -237,7 +233,6 @@ export default function App() {
             />
           )}
 
-          {/* Empty state */}
           {runStatus === 'idle' && (
             <div style={{
               border: '1px dashed var(--border-2)', borderRadius: 16, padding: '60px 40px',
@@ -252,36 +247,37 @@ export default function App() {
               <div style={{ fontWeight: 700, fontSize: 15, color: '#f1f5f9', marginBottom: 8 }}>
                 Ready to find buyers
               </div>
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto', lineHeight: 1.6 }}>
-                Configure your ICP and click "Find Leads Now" — TinyFish agents will browse LinkedIn, Crunchbase, and TechCrunch live.
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', maxWidth: 400, margin: '0 auto', lineHeight: 1.6 }}>
+                Configure your ICP and click &quot;Find Leads Now&quot; &mdash; 5 TinyFish agents will scan LinkedIn, TechCrunch, Google News, and Product Hunt in real-time.
               </p>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginTop: 32 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginTop: 32 }}>
                 {[
                   { icon: '👥', label: 'LinkedIn', desc: 'Hiring signals', color: '#0ea5e9' },
-                  { icon: '💰', label: 'Crunchbase', desc: 'Funding rounds', color: '#f97316' },
+                  { icon: '💰', label: 'Funding', desc: 'Funding rounds', color: '#f97316' },
                   { icon: '🚀', label: 'TechCrunch', desc: 'Product launches', color: '#22c55e' },
+                  { icon: '🌐', label: 'Google News', desc: 'Expansions', color: '#a855f7' },
+                  { icon: '📦', label: 'Product Hunt', desc: 'New products', color: '#ec4899' },
                 ].map(s => (
                   <div key={s.label} style={{
-                    border: `1px solid ${s.color}25`, borderRadius: 10, padding: '14px',
+                    border: `1px solid ${s.color}25`, borderRadius: 10, padding: '12px',
                     background: `${s.color}08`, textAlign: 'left',
                   }}>
-                    <div style={{ fontSize: 20, marginBottom: 6 }}>{s.icon}</div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: s.color }}>{s.label}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{s.desc}</div>
+                    <div style={{ fontSize: 18, marginBottom: 4 }}>{s.icon}</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: s.color }}>{s.label}</div>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{s.desc}</div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Completed but no leads */}
           {runStatus === 'completed' && leads.length === 0 && (
             <div style={{ border: '1px solid var(--border)', borderRadius: 16, padding: '40px', textAlign: 'center' }}>
               <Activity size={32} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} />
               <div style={{ fontWeight: 700, color: '#f1f5f9', marginBottom: 6 }}>No leads found</div>
               <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                Try broadening your ICP — different industry, larger size range, or add more signal types.
+                Try broadening your ICP &mdash; different industry, larger size range, or add more signal types.
               </p>
             </div>
           )}
@@ -290,8 +286,6 @@ export default function App() {
     </div>
   )
 }
-
-// ── Small reusable components ──
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (

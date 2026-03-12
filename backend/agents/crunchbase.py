@@ -2,31 +2,23 @@
 TinyFish agent: scan TechCrunch Venture section for recently funded companies.
 
 Uses TechCrunch /category/venture/ instead of Crunchbase directly — Crunchbase
-requires login so always returns 0 results. TechCrunch venture news is fully
-public and updated daily with funding announcements.
+requires login so always returns 0 results.
 """
-import asyncio
 import os
+from agents.tinyfish_client import run_tinyfish_agent
 
-try:
-    from tinyfish import AsyncTinyFish, BrowserProfile
-    TINYFISH_AVAILABLE = True
-except ImportError:
-    TINYFISH_AVAILABLE = False
-
-AGENT_TIMEOUT = 120
+AGENT_TIMEOUT = 150
 
 
 async def scan_crunchbase_funding(icp: dict, push_event=None) -> list[dict]:
     if push_event:
         push_event("agent_start", "Scanning TechCrunch Venture for funding signals...", {"source": "crunchbase"})
 
-    if not TINYFISH_AVAILABLE or not os.getenv("TINYFISH_API_KEY"):
+    if not os.getenv("TINYFISH_API_KEY"):
         if push_event:
             push_event("agent_result", "Funding: using demo data (no API key)", {"source": "crunchbase"})
         return _demo_crunchbase_results()
 
-    client = AsyncTinyFish()
     industry = icp.get("industry", "SaaS")
 
     goal = f"""
@@ -50,37 +42,41 @@ Return JSON:
 {{"results": [{{"company_name": "string", "funding_amount": "string", "funding_round": "string", "funding_date": "string", "company_description": "string"}}]}}
 """
 
-    try:
-        result = await asyncio.wait_for(
-            client.agent.run(
-                url="https://techcrunch.com/category/venture/",
-                goal=goal,
-            ),
-            timeout=AGENT_TIMEOUT,
-        )
-        raw = result.result or {}
-        items = raw.get("results", [])
+    raw = await run_tinyfish_agent(
+        url="https://techcrunch.com/category/venture/",
+        goal=goal,
+        browser_profile="lite",
+        timeout=AGENT_TIMEOUT,
+        push_event=push_event,
+        source_label="crunchbase",
+    )
+
+    items = raw.get("results", [])
+    if not items and isinstance(raw, dict):
+        for key in raw:
+            if isinstance(raw[key], list) and len(raw[key]) > 0:
+                items = raw[key]
+                break
+
+    if not items:
         if push_event:
-            push_event("agent_result", f"Funding: found {len(items)} funding signals", {"source": "crunchbase", "count": len(items)})
-        return [
-            {
-                "company_name": item.get("company_name", ""),
-                "signal_type": "funding",
-                "signal_text": f"Raised {item.get('funding_amount', 'funding')} {item.get('funding_round', '')} ({item.get('funding_date', 'recently')}). {item.get('company_description', '')}".strip(),
-                "source": "crunchbase",
-                "source_url": "https://techcrunch.com/category/venture/",
-                "domain": "",
-            }
-            for item in items if item.get("company_name")
-        ]
-    except asyncio.TimeoutError:
-        if push_event:
-            push_event("agent_error", "Funding scan timed out — using demo data", {"source": "crunchbase"})
+            push_event("agent_error", "Funding: no results found — using demo data", {"source": "crunchbase"})
         return _demo_crunchbase_results()
-    except Exception as e:
-        if push_event:
-            push_event("agent_error", f"Funding scan error: {str(e)[:80]}", {"source": "crunchbase"})
-        return _demo_crunchbase_results()
+
+    if push_event:
+        push_event("agent_result", f"Funding: found {len(items)} funding signals", {"source": "crunchbase", "count": len(items)})
+
+    return [
+        {
+            "company_name": item.get("company_name", ""),
+            "signal_type": "funding",
+            "signal_text": f"Raised {item.get('funding_amount', 'funding')} {item.get('funding_round', '')} ({item.get('funding_date', 'recently')}). {item.get('company_description', '')}".strip(),
+            "source": "crunchbase",
+            "source_url": "https://techcrunch.com/category/venture/",
+            "domain": "",
+        }
+        for item in items if item.get("company_name")
+    ]
 
 
 def _demo_crunchbase_results():

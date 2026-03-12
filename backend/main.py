@@ -3,14 +3,14 @@ import json
 import os
 import uuid
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from models.schemas import ICPConfig, RunResponse, EmailRequest
+from models.schemas import ICPConfig, RunResponse, EmailRequest, WebhookConfig
 from services.scanner import run_full_scan
 from services.email_drafter import draft_email
 from services.lead_scorer import score_leads
@@ -23,11 +23,15 @@ store = RunStore()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print("LeadHunter Pro API started")
+    tf = "set" if os.getenv("TINYFISH_API_KEY") else "NOT SET (demo mode)"
+    orr = "set" if os.getenv("OPENROUTER_API_KEY") else "NOT SET (demo emails)"
+    print(f"LeadHunter Pro API v2.0 started")
+    print(f"  TinyFish API key: {tf}")
+    print(f"  OpenRouter API key: {orr}")
     yield
 
 
-app = FastAPI(title="LeadHunter Pro API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="LeadHunter Pro API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,7 +44,17 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {"service": "LeadHunter Pro", "status": "running", "docs": "/docs"}
+    return {
+        "service": "LeadHunter Pro",
+        "version": "2.0.0",
+        "status": "running",
+        "docs": "/docs",
+        "agents": ["linkedin", "crunchbase", "techcrunch", "google_news", "producthunt", "enrichment"],
+        "api_keys": {
+            "tinyfish": "configured" if os.getenv("TINYFISH_API_KEY") else "missing",
+            "openrouter": "configured" if os.getenv("OPENROUTER_API_KEY") else "missing",
+        },
+    }
 
 
 @app.post("/api/runs")
@@ -99,10 +113,21 @@ async def export_leads(run_id: str):
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     leads = run.get("leads", [])
-    lines = ["Company,Signal Type,Score,Email Subject,Domain"]
+    lines = ["Company,Signal Type,Score,Email Subject,Domain,Signal Text"]
     for lead in leads:
         email = lead.get("email_draft", {})
-        lines.append(f'"{lead.get("company_name","")}", "{lead.get("signal_type","")}", {lead.get("score",0)}, "{email.get("subject","")}", "{lead.get("domain","")}"')
+        signal_text = lead.get("signal_text", "").replace('"', '""')
+        company = lead.get("company_name", "").replace('"', '""')
+        subject = email.get("subject", "").replace('"', '""')
+        line = '"{co}","{st}",{sc},"{su}","{do}","{si}"'.format(
+            co=company,
+            st=lead.get("signal_type", ""),
+            sc=lead.get("score", 0),
+            su=subject,
+            do=lead.get("domain", ""),
+            si=signal_text,
+        )
+        lines.append(line)
     return StreamingResponse(
         iter(["\n".join(lines)]),
         media_type="text/csv",
@@ -110,12 +135,49 @@ async def export_leads(run_id: str):
     )
 
 
+@app.get("/api/analytics/summary")
+async def analytics_summary():
+    """Return summary analytics across all runs."""
+    return store.get_analytics()
+
+
+@app.get("/api/runs")
+async def list_runs():
+    """Return all run metadata (for history sidebar)."""
+    return store.list_runs()
+
+
+_webhooks: list[dict] = []
+
+
+@app.post("/api/webhooks")
+async def register_webhook(config: WebhookConfig):
+    webhook_id = str(uuid.uuid4())[:8]
+    _webhooks.append({"id": webhook_id, **config.model_dump()})
+    return {"id": webhook_id, "status": "registered"}
+
+
+@app.get("/api/webhooks")
+async def list_webhooks():
+    return _webhooks
+
+
+@app.get("/api/health")
+async def health():
+    return {
+        "status": "healthy",
+        "tinyfish_key": bool(os.getenv("TINYFISH_API_KEY")),
+        "openrouter_key": bool(os.getenv("OPENROUTER_API_KEY")),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 async def _execute_run(run_id: str, icp: ICPConfig):
     def push(event_type: str, message: str, data: dict = None):
         store.push_event(run_id, {"type": event_type, "message": message, **(data or {})})
 
     try:
-        push("status", "Scanning LinkedIn for hiring signals...", {"source": "linkedin"})
+        push("status", "Starting agent scan across multiple sources...", {"source": "system"})
         all_leads = await run_full_scan(icp, push_event=push)
 
         if not all_leads:
@@ -141,13 +203,31 @@ async def _execute_run(run_id: str, icp: ICPConfig):
             if i < len(emails) and not isinstance(emails[i], Exception):
                 lead["email_draft"] = emails[i]
             else:
-                lead["email_draft"] = {"subject": "Quick question", "body": "Hi, I came across your company and wanted to connect."}
+                lead["email_draft"] = {
+                    "subject": "Quick question",
+                    "body": "Hi, I came across your company and wanted to connect.",
+                }
             lead_id = str(uuid.uuid4())
             lead["lead_id"] = lead_id
             store.store_lead(lead_id, lead)
 
         store.update_run(run_id, {"status": "completed", "leads": scored[:15]})
         push("complete", f"Done! {min(len(scored), 15)} leads with personalized emails.", {"lead_count": min(len(scored), 15)})
+
+        # Fire webhooks
+        for wh in _webhooks:
+            if wh.get("event") == "run_completed":
+                try:
+                    import httpx
+                    async with httpx.AsyncClient(timeout=10) as client:
+                        await client.post(wh["url"], json={
+                            "event": "run_completed",
+                            "run_id": run_id,
+                            "lead_count": min(len(scored), 15),
+                            "top_lead": scored[0].get("company_name") if scored else None,
+                        })
+                except Exception:
+                    pass
 
     except Exception as e:
         push("error", f"Scan failed: {str(e)}")
